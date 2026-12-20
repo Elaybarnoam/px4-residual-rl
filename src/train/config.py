@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from src.environment.reward import RewardWeights
+from ..environment.reward import RewardWeights
 
 
 @dataclass(frozen=True)

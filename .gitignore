@@ -27,3 +27,8 @@ __pycache__/
 *.pth
 *.ulg
 *.log
+
+# Local Python packages
+/build/
+/dist/
+*.egg-info/

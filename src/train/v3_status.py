@@ -6,20 +6,14 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src.controllers import PX4Residual
-from src.models import GRUActorCritic
+from ..controllers import PX4Residual
 
 
 def bias(path):
-    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
-    model = GRUActorCritic(checkpoint["observation_dim"], checkpoint["action_dim"],
-                           checkpoint["hidden_dim"], checkpoint["structured_feedback"],
-                           checkpoint["horizontal_symmetry"])
-    model.load_state_dict(checkpoint["model_state_dict"])
-    controller = PX4Residual(model.eval(), checkpoint["max_acceleration"])
-    x = np.zeros(9, dtype=np.float32)
+    controller = PX4Residual.from_checkpoint(path)
+    x = np.zeros(controller.model.observation_dim, dtype=np.float32)
     for _ in range(60):
-        x[6:] = controller.predict(x)
+        x[6:9] = controller.predict(x)
     return np.linalg.norm(x[6:8])
 
 

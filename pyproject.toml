@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "px4-residual-rl"
+version = "0.1.0"
+description = "Recurrent residual acceleration control and PX4 SIH position-hold benchmarks"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0,<3",
+    "torch>=2.6,<3",
+    "gymnasium>=1,<2",
+    "pymavlink>=2.4.49,<3",
+    "matplotlib>=3.8,<4",
+]
+
+[project.scripts]
+px4-residual-train = "px4_residual_rl.train.main:main"
+px4-residual-eval = "px4_residual_rl.evaluation.main:main"
+
+[tool.setuptools]
+package-dir = {px4_residual_rl = "src"}
+packages = [
+    "px4_residual_rl",
+    "px4_residual_rl.environment",
+    "px4_residual_rl.evaluation",
+    "px4_residual_rl.models",
+    "px4_residual_rl.train",
+]

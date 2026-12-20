@@ -8,10 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
-from src.controllers import PX4Baseline, PX4Residual
-from src.models import GRUActorCritic
-import torch
-from src.environment import Environment
+from ..controllers import PX4Baseline, PX4Residual
+from ..environment import Environment
 
 from .metrics import calculate_metrics, position_ned
 from .plots import plot_flight
@@ -163,7 +161,7 @@ def main():
         parser.error("--repeats must be positive")
     px4_path = args.px4_path or Path(__file__).resolve().parents[2] / "third_party/PX4-Autopilot"
     if not (px4_path / "Makefile").is_file():
-        parser.error(f"PX4 checkout not found at {px4_path}. See src/environment/README.md")
+        parser.error(f"PX4 checkout not found at {px4_path}. See the README quick start")
 
     if args.scenario == "all":
         scenarios = list(SCENARIOS.values())
@@ -175,14 +173,9 @@ def main():
     max_acceleration = 1.0
     acceleration_observation = False
     if args.checkpoint:
-        checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-        model = GRUActorCritic(checkpoint["observation_dim"], checkpoint["action_dim"], checkpoint["hidden_dim"], checkpoint.get("structured_feedback", False),
-                               horizontal_symmetry=checkpoint.get("horizontal_symmetry", False))
-        model.load_state_dict(checkpoint["model_state_dict"])
-        model.eval()
-        max_acceleration = checkpoint["max_acceleration"]
-        acceleration_observation = checkpoint["observation_dim"] == 15
-        controller = PX4Residual(model, max_acceleration)
+        controller = PX4Residual.from_checkpoint(args.checkpoint)
+        max_acceleration = controller.max_acceleration
+        acceleration_observation = controller.model.observation_dim == 15
     output_root = args.output or Path("results/px4_residual" if args.checkpoint else "results/px4_baseline")
     output = output_root / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     logs = output / "flight_logs"

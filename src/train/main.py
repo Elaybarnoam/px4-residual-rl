@@ -13,11 +13,12 @@ import torch
 # Support the module invocation and the existing direct script entry point.
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    __package__ = "src.train"
 
-from src.environment import Environment
-from src.models import GRUActorCritic
-from src.train.config import TrainingConfig
-from src.train.recurrent_ppo import RecurrentPPO
+from ..environment import Environment
+from ..models import GRUActorCritic
+from .config import TrainingConfig
+from .recurrent_ppo import RecurrentPPO
 
 
 def train(config, output, px4_path=None, resume=None, reset_optimizer=False):

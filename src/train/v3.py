@@ -6,8 +6,8 @@ from time import time_ns
 from dataclasses import replace
 from pathlib import Path
 
-from src.train.config import TrainingConfig
-from src.train.main import train
+from .config import TrainingConfig
+from .main import train
 
 
 def run(root, episodes, seeds):
@@ -37,7 +37,7 @@ def run(root, episodes, seeds):
                     folder = root / f"seed_{seed}" / variant / f"{episodes:04d}"
                     if (folder / "evaluated").exists():
                         continue
-                    result = subprocess.run([sys.executable, "-m", "src.evaluation.main",
+                    result = subprocess.run([sys.executable, "-m", f"{__package__.split('.')[0]}.evaluation.main",
                                              "--scenario", "advanced", "--checkpoint", str(folder / "latest.pt"),
                                              "--output", str(folder / "evaluation")])
                     if result.returncode == 0:

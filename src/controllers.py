@@ -31,6 +31,20 @@ class PX4Baseline(Controller):
 
 
 class PX4Residual(Controller):
+    """Deterministic policy with per-flight GRU state and NED acceleration output."""
+
+    @classmethod
+    def from_checkpoint(cls, path):
+        """Load model weights, architecture flags and action scale on CPU."""
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+        model = GRUActorCritic(
+            checkpoint["observation_dim"], checkpoint["action_dim"], checkpoint["hidden_dim"],
+            structured_feedback=checkpoint.get("structured_feedback", False),
+            horizontal_symmetry=checkpoint.get("horizontal_symmetry", False),
+        )
+        model.load_state_dict(checkpoint["model_state_dict"])
+        return cls(model.eval(), checkpoint["max_acceleration"])
+
     def __init__(
         self,
         model: GRUActorCritic,

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from src.environment.coordinates import position_ned
+from ..environment.coordinates import position_ned
 
 
 def calculate_metrics(samples, target, duration, recovery_start=None, tolerance=0.25,

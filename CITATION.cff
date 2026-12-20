@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "Please cite this software and specify the Git commit and benchmark data used."
+type: software
+title: "Residual reinforcement learning for PX4"
+authors:
+  - name: "PX4 Residual RL contributors"
+version: "0.1.0"
+repository-code: "https://github.com/Elaybarnoam/px4-residual-rl"
+keywords:
+  - quadrotor control
+  - residual reinforcement learning
+  - PX4
+  - disturbance rejection

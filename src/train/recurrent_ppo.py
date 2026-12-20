@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from src.environment.disturbances import balanced_schedule, sample_curriculum_schedule, sample_wind_schedule
+from ..environment.disturbances import balanced_schedule, sample_curriculum_schedule, sample_wind_schedule
 from .rollout_buffer import RolloutBuffer
 
 

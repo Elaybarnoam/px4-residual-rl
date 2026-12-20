@@ -1,12 +1,14 @@
 # Residual reinforcement learning for PX4
 
-**Can a learned acceleration correction reduce drift while PX4 still flies the quadrotor?**
+**Recurrent acceleration feedforward for quadrotor position holding under wind disturbances**
 
-[Quick start](#quick-start) · [Control design](#control-design) · [Policy](#policy-architecture) · [Learning](#learning-from-flight) · [Results](#experimental-results) · [Reproduction](#reproducing-the-experiments) · [Code map](#code-map)
+[Quick start](#quick-start) · [Python API](#python-api) · [Methods](#control-design) · [Results](#experimental-results) · [Reproduction](#reproducing-the-experiments) · [Data](#data-and-provenance) · [Citation](#citation)
 
-This repository runs the PX4 flight stack and its SIH physics simulator locally. A recurrent policy sends a bounded acceleration correction through MAVLink at a nominal 20 Hz. PX4 continues to estimate state, track position and velocity, stabilize attitude and allocate motor commands. The experiment requires no firmware patch.
+## Abstract
 
-In four stress scenarios, the V2 policy reduced mean position RMSE from **53.6 to 47.5 cm** relative to stock PX4. Each controller flew each scenario once. During wind reversal, V2 reduced peak displacement but spent **less** time near the target. These are exploratory simulation results. No controller met the hold criterion in these eight flights.
+How much can a learned controller improve position holding when PX4 already compensates for wind? We study a three-axis correction added to the velocity PID output through PX4's existing MAVLink interface. A gated recurrent unit (GRU) observes position error, velocity and the previous correction at a nominal 20 Hz. We train it with recurrent proximal policy optimization (PPO) in PX4's Simulation in Hardware (SIH) simulator running on a desktop. PX4 retains state estimation, stabilization and motor allocation.
+
+In four stress scenarios, the V2 residual reduced mean position root mean square error (RMSE) from **53.6 to 47.5 cm** relative to stock PX4. In a separate three-seed comparison, enforcing horizontal symmetry reduced mean RMSE by **0.97 cm** relative to matched training without symmetry. Most of that difference came from one seed. Across all 32 evaluation flights, **none** met the requirement of staying within 25 cm for 95% of the flight.
 
 ![Measured 3D position error during a wind reversal. Stock PX4 peaks at 2.10 m and V2 peaks at 1.84 m.](docs/reversal.png)
 
@@ -14,7 +16,21 @@ In four stress scenarios, the V2 policy reduced mean position RMSE from **53.6 t
 
 ## Quick start
 
-The smallest end-to-end test is a 30-second stock PX4 hover. You can also run the offline tests without building PX4. Commands below assume zsh, Micromamba and the repository root. The tested host was an Apple Silicon Mac.
+Run these commands from a checkout. The first command requires only Python 3.11 or newer. It validates the archived flight groups, integrates the two reversal traces and prints both RMSE tables.
+
+```bash
+python3 -m src.evaluation.reproduce
+```
+
+Expected means are 53.6 and 47.5 cm for stock PX4 and V2, then 46.96 and 45.99 cm for V3-A and V3-B. To regenerate the illustration, install Matplotlib and append `--figure results/reversal.png`.
+
+| Goal | Requirements | Start here |
+| --- | --- | --- |
+| Check published results | Python and this checkout | Command above |
+| Use a policy in Python | Python and the [package dependencies](pyproject.toml) | `python -m pip install .` and [Python API](#python-api) |
+| Train or evaluate in SIH | Python environment and PX4 build tools | Steps 1–3 below |
+
+The reference environment uses Apple Silicon, zsh and Micromamba. Installing the Python package alone does not build PX4 or download trained weights.
 
 ### 1. Create the Python environment
 
@@ -22,6 +38,7 @@ The smallest end-to-end test is a 30-second stock PX4 hover. You can also run th
 micromamba create -p "$PWD/.env" -f environment.yml
 eval "$(micromamba shell hook --shell zsh)"
 micromamba activate "$PWD/.env"
+python -m pip install --no-deps .
 python -m unittest discover -s tests -v
 ```
 
@@ -55,6 +72,34 @@ python -m src.evaluation.main --scenario gust --repeats 3 \
 ```
 
 Omitting the checkpoint selects stock PX4. Compare the two timestamped result directories under `results/px4_baseline/` and `results/px4_residual/`. Each contains flight logs, plots, per-flight `summary.csv` and aggregate `scenario_summary.csv`. The demo trains a fresh policy. The reported experiments use the [longer schedule](#reproducing-the-experiments).
+
+## Python API
+
+After installing the package, the following example exercises both controller interfaces without starting PX4. The random model demonstrates tensor shapes only. For a trained policy, replace its construction with `PX4Residual.from_checkpoint("checkpoints/demo/latest.pt")`.
+
+```python
+import numpy as np
+from px4_residual_rl.controllers import PX4Baseline, PX4Residual
+from px4_residual_rl.models import GRUActorCritic
+
+model = GRUActorCritic(observation_dim=9, structured_feedback=True)
+policy = PX4Residual(model.eval(), max_acceleration=1.0)
+observation = np.zeros(9, dtype=np.float32)
+policy.reset()
+action = policy.predict(observation)
+assert action.shape == (3,) and np.all(np.abs(action) <= 1.0)
+assert np.all(PX4Baseline().predict(observation) == 0)
+```
+
+| Call | Contract |
+| --- | --- |
+| `PX4Residual.from_checkpoint(path)` | Load a trusted project checkpoint on CPU, restoring architecture flags and action scale. |
+| `policy.reset()` | Clear recurrent memory once at the start of each flight. Use one instance per independent vehicle. |
+| `policy.predict(observation)` | Advance memory by one step. Supply one flat NED observation. Receive three float32 acceleration corrections in m/s². |
+| `Environment.reset()` | Start a local SIH instance, take off and return the initial Gymnasium observation and info. |
+| `Environment.step(action)` | Stream the command and return observation, reward, termination, truncation and info. Close the environment in a `finally` block. |
+
+Import `Environment` from `px4_residual_rl.environment`. Pass `px4_path` explicitly when using an installed package outside the source tree. The installed commands `px4-residual-train` and `px4-residual-eval` accept `--px4-path`. The examples below use checkout modules so edits take effect immediately.
 
 ## Control design
 
@@ -325,6 +370,22 @@ The recommended comparison uses the final checkpoint of each seed. Each batch di
 | Output directory already exists | Use a fresh training output directory. For single-run continuation pass `--resume` with the original architecture flags and the number of additional episodes. |
 | No trained weights | Start with the stock hover command. Run the V2 recipe before launching the paired runner. |
 
+## Data and provenance
+
+The archived [flight table](docs/data/advanced.csv) contains one row per completed flight. Its 32 rows comprise four stock PX4 flights, four V2 flights and 24 V3 flights. The [trace file](docs/data/reversal.csv) contains only elapsed time and scalar displacement for the PX4 and V2 reversal flights. Raw positions, model weights and other trajectories are excluded. Only these two RMSEs can be recomputed from individual samples in the repository. The remaining tables aggregate recorded flight metrics.
+
+| Fields | Meaning |
+| --- | --- |
+| `model`, `seed`, `scenario` | Unique flight key in this snapshot. Blank seed identifies an earlier single-policy reference run. |
+| `run` | UTC timestamp identifying the evaluation directory. Flights in one suite share this identifier. |
+| `duration_s`, `time_s` | Measured flight duration and elapsed trace time in SIH seconds, respectively. |
+| `position_error_m`, `position_rmse_m`, `max_deviation_m` | Instantaneous Euclidean distance, time-weighted RMS distance and maximum distance, in metres. |
+| `velocity_rmse_mps` | RMS speed in metres per second. |
+| `time_within_tolerance_fraction`, `success` | Fraction from 0 to 1 within the target sphere and the resulting pass flag. |
+| `recovery_time_s` | Seconds to sustained recovery. An empty cell is missing or inapplicable, never zero. |
+
+For a new experiment, record the software and PX4 commits, training configuration, seed, checkpoint identity and all attempted evaluations. Keep failed attempts alongside successful reruns. The [snapshot checker](src/evaluation/reproduce.py) expects the exact design above. Use the [general evaluator](src/evaluation/main.py) for new flights.
+
 ## Code map
 
 | Entry point | Responsibility |
@@ -341,3 +402,8 @@ The recommended comparison uses the final checkpoint of each seed. Each batch di
 - Johannink et al., [Residual Reinforcement Learning for Robot Control](https://arxiv.org/abs/1812.03201), motivate combining a conventional controller with learned corrections.
 - Cho et al., [Learning Phrase Representations using RNN Encoder–Decoder](https://arxiv.org/abs/1406.1078), introduce the gated recurrent unit used for history encoding.
 - Schulman et al., [High-Dimensional Continuous Control Using Generalized Advantage Estimation](https://arxiv.org/abs/1506.02438) and [Proximal Policy Optimization Algorithms](https://arxiv.org/abs/1707.06347), describe the advantage estimator and policy objective used here.
+
+
+## Citation
+
+Use [CITATION.cff](CITATION.cff) for software metadata. Include the Git commit, PX4 revision and scenario set with any reported result. The code and data are maintained in a private repository. Access to the repository is required to retrieve them.
