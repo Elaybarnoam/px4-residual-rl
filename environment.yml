@@ -1,0 +1,30 @@
+name: px4-controlling
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11.18
+  - pip
+  - cmake
+  - ninja
+  - pkg-config
+  - eigen
+  - ccache
+  - numpy=2.4.6
+  # Use pthreads to avoid a duplicate OpenMP runtime with PyTorch.
+  - libopenblas=*=*pthreads*
+  - pip:
+      - gymnasium==1.4.0
+      - torch==2.16.0
+      - pymavlink==2.4.50
+      - matplotlib==3.11.2
+      - empy==3.3.4
+      - kconfiglib
+      - pyyaml
+      - pyros-genmsg
+      - nunavut
+      - future
+      - jsonschema
+      - pyserial
+      - toml
+      - lark
+      - cerberus

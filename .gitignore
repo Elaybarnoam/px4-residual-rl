@@ -1,0 +1,29 @@
+# Local environments, secrets and editor state
+.env
+.env.*
+!.env.example
+.venv/
+.vscode/
+.idea/
+.DS_Store
+.local/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Local firmware checkout and optional MuJoCo demo
+/third_party/PX4-Autopilot
+/assets/bitcraze_crazyflie_2/
+
+# Experiment outputs
+/checkpoints/
+/results/
+/runs/
+*.pt
+*.pth
+*.ulg
+*.log
